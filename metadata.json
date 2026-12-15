@@ -1,0 +1,6 @@
+{
+  "name": "GRACIA — Grati Intelligent Coordination Assistant",
+  "description": "Asisten AI pengelolaan notulen rapat dan tindak lanjut lintas divisi untuk PLN Indonesia Power UBP Grati.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
