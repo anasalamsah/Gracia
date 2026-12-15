@@ -434,12 +434,12 @@ function mapGeminiError(error: unknown): { status: number; message: string } {
   };
 }
 
-async function createServer() {
+function createApi() {
   const app = express();
   app.use(express.json({ limit: '20mb' }));
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ ok: true });
+    res.json({ ok: true, aiConfigured: Boolean(process.env.GEMINI_API_KEY?.trim()) });
   });
 
   app.post('/api/extract-document', async (req: Request, res: Response) => {
@@ -507,7 +507,7 @@ async function createServer() {
       if (!ai) {
         res.status(503).json({
           error:
-            'Layanan AI belum memiliki kunci akses (GEMINI_API_KEY) di lingkungan server. Periksa panel Settings > Secrets.',
+            'Layanan AI belum memiliki kunci akses (GEMINI_API_KEY) di lingkungan server. Hubungi pengelola GRACIA.',
         });
         return;
       }
@@ -764,6 +764,20 @@ Tindak Lanjut: ${(actionItems || [])
     }
   });
 
+  app.use('/api', (_req: Request, res: Response) => {
+    res.status(404).json({error: 'Rute layanan GRACIA tidak tersedia.'});
+  });
+  app.use('/api', (err: {status?: number}, _req: Request, res: Response, _next: express.NextFunction) => {
+    const status = err.status === 413 ? 413 : err.status === 400 ? 400 : 500;
+    res.status(status).json({error: status === 413 ? 'Ukuran dokumen terlalu besar.' : 'Permintaan tidak dapat diproses.'});
+  });
+  return app;
+}
+
+const app = createApi();
+export default app;
+
+async function createServer() {
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
@@ -786,4 +800,4 @@ Tindak Lanjut: ${(actionItems || [])
   });
 }
 
-createServer();
+if (!process.env.VERCEL) void createServer();
