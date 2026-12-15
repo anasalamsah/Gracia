@@ -144,7 +144,7 @@ export function CreateMinutesView({
         }),
       });
 
-      const data = await res.json();
+      const data = await readGraciaResponse(res);
       if (!res.ok) {
         setFileError(data.error || 'Dokumen gagal dibaca.');
         setRawNotes('');
@@ -193,7 +193,7 @@ export function CreateMinutesView({
         }),
       });
 
-      const data = await response.json();
+      const data = await readGraciaResponse(response);
       if (!response.ok || !data.analysis) {
         throw new Error(
           data.error ||
@@ -244,7 +244,7 @@ export function CreateMinutesView({
           clarificationAnswers: currentMeeting.analysis.clarifications,
         }),
       });
-      const data = await response.json();
+      const data = await readGraciaResponse(response);
       if (!response.ok || !data.analysis) {
         throw new Error(data.error || 'Gagal memperbarui hasil analisis.');
       }
@@ -283,7 +283,7 @@ export function CreateMinutesView({
         tone,
       }),
     });
-    const data = await response.json();
+    const data = await readGraciaResponse(response);
     if (!response.ok || !data.communications) {
       throw new Error(data.error || 'Gagal menyesuaikan gaya komunikasi.');
     }
@@ -769,4 +769,21 @@ export function CreateMinutesView({
       )}
     </div>
   );
+}
+
+
+async function readGraciaResponse(response: Response) {
+  const body = await response.text();
+  const status = response.status;
+  if (status === 413) throw new Error('Dokumen terlalu besar. Coba gunakan teks yang lebih pendek.');
+  if (status === 504) throw new Error('Waktu pemrosesan habis. Coba lagi dengan catatan yang lebih singkat.');
+  try {
+    const result = JSON.parse(body);
+    if (result && typeof result === 'object' && !Array.isArray(result)) return result;
+  } catch {
+    // The hosting layer may send a text or HTML error instead of API JSON.
+  }
+  throw new Error(status === 404
+    ? 'Layanan GRACIA tidak ditemukan (404). Hubungi pengelola aplikasi.'
+    : 'Respons layanan GRACIA tidak dapat dibaca (HTTP ' + status + '). Silakan coba lagi.');
 }
