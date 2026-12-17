@@ -12,6 +12,8 @@ import {
   ArrowLeft,
   Loader2,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
 } from 'lucide-react';
 import type {
   AppSettings,
@@ -23,6 +25,7 @@ import type {
 import { DIVISIONS } from '../types/gracia';
 import { SIMULATION_CASES } from '../data/simulations';
 import { countWordsAndChars, preprocessSourceNotes } from '../utils/meetingLogic';
+import { useFirebaseAuth } from '../contexts/FirebaseContext';
 import { AnalysisResultTabs } from './AnalysisResultTabs';
 
 interface CreateMinutesViewProps {
@@ -30,7 +33,8 @@ interface CreateMinutesViewProps {
   initialMeeting?: SavedMeeting | null;
   initialMode?: 'blank' | 'simulation';
   isSavedInHistory: (id: string) => boolean;
-  onSaveMeeting: (meeting: SavedMeeting) => { isUpdate: boolean };
+  isCloudSynced?: boolean;
+  onSaveMeeting: (meeting: SavedMeeting) => Promise<{ isUpdate: boolean }> | { isUpdate: boolean };
 }
 
 type InputMethod = 'paste' | 'upload' | 'simulation';
@@ -41,8 +45,10 @@ export function CreateMinutesView({
   initialMeeting = null,
   initialMode = 'blank',
   isSavedInHistory,
+  isCloudSynced = false,
   onSaveMeeting,
 }: CreateMinutesViewProps) {
+  const { getIdToken } = useFirebaseAuth();
   const [step, setStep] = useState<WizardStep>(initialMeeting ? 3 : 1);
   const [inputMethod, setInputMethod] = useState<InputMethod>(
     initialMode === 'simulation' ? 'simulation' : 'paste'
@@ -81,6 +87,7 @@ export function CreateMinutesView({
   const [clarificationError, setClarificationError] = useState<string | null>(null);
 
   const [activeMeeting, setActiveMeeting] = useState<SavedMeeting | null>(initialMeeting);
+  const [showMetaMobile, setShowMetaMobile] = useState<boolean>(false);
 
   const { words, chars } = countWordsAndChars(rawNotes);
 
@@ -135,9 +142,13 @@ export function CreateMinutesView({
       }
       const base64Data = btoa(binary);
 
+      const token = await getIdToken();
       const res = await fetch('/api/extract-document', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           fileName: file.name,
           base64Data,
@@ -183,9 +194,13 @@ export function CreateMinutesView({
     const meetingId = activeMeeting?.id || `mtg-${Date.now()}`;
 
     try {
+      const token = await getIdToken();
       const response = await fetch('/api/analyze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           meetingId,
           metadata,
@@ -234,9 +249,13 @@ export function CreateMinutesView({
     setIsUpdatingClarification(true);
     setClarificationError(null);
     try {
+      const token = await getIdToken();
       const response = await fetch('/api/analyze', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
         body: JSON.stringify({
           meetingId: currentMeeting.id,
           metadata: currentMeeting.metadata,
@@ -270,9 +289,13 @@ export function CreateMinutesView({
     format: CommunicationFormat,
     tone: CommunicationTone
   ) => {
+    const token = await getIdToken();
     const response = await fetch('/api/restyle-communication', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
       body: JSON.stringify({
         metadata: currentMeeting.metadata,
         executiveSummary: currentMeeting.analysis.executiveSummary,
@@ -299,15 +322,15 @@ export function CreateMinutesView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* 3-Step Indicator */}
-      <div className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 sm:px-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-3 sm:gap-6">
+      <div className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-3 sm:px-6 sm:py-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="grid grid-cols-3 gap-1.5 sm:flex sm:flex-wrap sm:items-center sm:gap-6">
             {[
-              { num: 1 as WizardStep, label: '01. Masukkan Data' },
-              { num: 2 as WizardStep, label: '02. Analisis AI' },
-              { num: 3 as WizardStep, label: '03. Review dan Export' },
+              { num: 1 as WizardStep, shortLabel: '01. Data', label: '01. Masukkan Data' },
+              { num: 2 as WizardStep, shortLabel: '02. AI', label: '02. Analisis AI' },
+              { num: 3 as WizardStep, shortLabel: '03. Review', label: '03. Review dan Export' },
             ].map((item) => {
               const isCurrent = step === item.num;
               const isCompleted = step > item.num;
@@ -320,16 +343,16 @@ export function CreateMinutesView({
                     if (item.num === 1) setStep(1);
                     if (item.num === 3 && activeMeeting) setStep(3);
                   }}
-                  className={`flex items-center gap-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap ${
+                  className={`min-h-[40px] flex items-center justify-center sm:justify-start gap-1.5 sm:gap-2 text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap rounded-xl px-1.5 sm:px-0 ${
                     isCurrent
-                      ? 'text-[#0077B6] dark:text-[#00B4D8]'
+                      ? 'text-[#0077B6] dark:text-[#00B4D8] bg-[#0077B6]/8 sm:bg-transparent'
                       : isCompleted
                       ? 'text-[#16A34A] dark:text-emerald-400'
                       : 'text-slate-400 dark:text-slate-500'
                   }`}
                 >
                   <span
-                    className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-mono tabular-nums ${
+                    className={`w-5 h-5 sm:w-6 sm:h-6 rounded-full flex items-center justify-center text-[11px] sm:text-xs font-mono tabular-nums shrink-0 ${
                       isCurrent
                         ? 'bg-[#0077B6] text-white'
                         : isCompleted
@@ -339,7 +362,8 @@ export function CreateMinutesView({
                   >
                     {isCompleted ? <CheckCircle2 className="w-3.5 h-3.5" /> : item.num}
                   </span>
-                  <span>{item.label}</span>
+                  <span className="sm:hidden truncate">{item.shortLabel}</span>
+                  <span className="hidden sm:inline">{item.label}</span>
                 </button>
               );
             })}
@@ -349,7 +373,7 @@ export function CreateMinutesView({
             <button
               type="button"
               onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0077B6] dark:text-[#00B4D8] hover:underline whitespace-nowrap"
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center sm:justify-start gap-1.5 text-xs font-semibold text-[#0077B6] dark:text-[#00B4D8] hover:underline whitespace-nowrap"
             >
               <ArrowLeft className="w-3.5 h-3.5" />
               Ubah Catatan Sumber
@@ -360,19 +384,39 @@ export function CreateMinutesView({
 
       {/* STEP 1: INPUT DATA */}
       {step === 1 && (
-        <div className="space-y-6">
+        <div className="space-y-4 sm:space-y-6">
           {/* Tahap 1 — Informasi Rapat */}
-          <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-4">
-            <div>
-              <h2 className="text-base font-bold text-[#10213B] dark:text-white">
-                Tahap 1 — Informasi Rapat
-              </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                Semua kolom informasi rapat bersifat opsional kecuali isi catatan rapat.
-              </p>
+          <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <h2 className="text-base font-bold text-[#10213B] dark:text-white">
+                  Tahap 1 — Informasi Rapat
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Semua kolom informasi rapat bersifat opsional kecuali isi catatan rapat.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowMetaMobile((v) => !v)}
+                aria-expanded={showMetaMobile}
+                className="sm:hidden min-h-[44px] px-3 rounded-xl text-xs font-semibold text-[#0077B6] dark:text-[#00B4D8] bg-[#0077B6]/10 dark:bg-[#00B4D8]/15 inline-flex items-center gap-1 shrink-0 whitespace-nowrap"
+              >
+                {showMetaMobile ? (
+                  <>
+                    Tutup
+                    <ChevronUp className="w-4 h-4" />
+                  </>
+                ) : (
+                  <>
+                    Isi Detail
+                    <ChevronDown className="w-4 h-4" />
+                  </>
+                )}
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div className={`${showMetaMobile ? 'grid' : 'hidden sm:grid'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4`}>
               <div className="sm:col-span-2 lg:col-span-1">
                 <label htmlFor="mtg-title" className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
                   Judul Rapat
@@ -383,7 +427,7 @@ export function CreateMinutesView({
                   value={metadata.title}
                   onChange={(e) => setMetadata({ ...metadata, title: e.target.value })}
                   placeholder="Contoh: Rapat Koordinasi Bulanan"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
 
@@ -396,7 +440,7 @@ export function CreateMinutesView({
                   type="date"
                   value={metadata.date}
                   onChange={(e) => setMetadata({ ...metadata, date: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
 
@@ -410,7 +454,7 @@ export function CreateMinutesView({
                   value={metadata.time}
                   onChange={(e) => setMetadata({ ...metadata, time: e.target.value })}
                   placeholder="Contoh: 09:00 - 11:00 WIB"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
 
@@ -424,7 +468,7 @@ export function CreateMinutesView({
                   value={metadata.location}
                   onChange={(e) => setMetadata({ ...metadata, location: e.target.value })}
                   placeholder="Contoh: Ruang Rapat UBP Grati"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
 
@@ -436,7 +480,7 @@ export function CreateMinutesView({
                   id="mtg-division"
                   value={metadata.division}
                   onChange={(e) => setMetadata({ ...metadata, division: e.target.value })}
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 >
                   {DIVISIONS.map((div) => (
                     <option key={div} value={div}>
@@ -456,7 +500,7 @@ export function CreateMinutesView({
                   value={metadata.leader}
                   onChange={(e) => setMetadata({ ...metadata, leader: e.target.value })}
                   placeholder="Nama pemimpin rapat"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
 
@@ -470,7 +514,7 @@ export function CreateMinutesView({
                   value={metadata.notetaker}
                   onChange={(e) => setMetadata({ ...metadata, notetaker: e.target.value })}
                   placeholder="Nama pencatat notulen"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
 
@@ -484,7 +528,7 @@ export function CreateMinutesView({
                   value={metadata.participants}
                   onChange={(e) => setMetadata({ ...metadata, participants: e.target.value })}
                   placeholder="Contoh: Rani, Bima, Tim K3"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
 
@@ -498,14 +542,14 @@ export function CreateMinutesView({
                   value={metadata.agenda}
                   onChange={(e) => setMetadata({ ...metadata, agenda: e.target.value })}
                   placeholder="Topik utama pembahasan"
-                  className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                  className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
                 />
               </div>
             </div>
           </section>
 
           {/* Tahap 2 — Sumber Data */}
-          <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-5">
+          <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4 sm:space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <div>
                 <h2 className="text-base font-bold text-[#10213B] dark:text-white">
@@ -516,12 +560,12 @@ export function CreateMinutesView({
                 </p>
               </div>
 
-              <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 self-start">
+              <div className="grid grid-cols-3 sm:inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800/80 w-full sm:w-auto">
                 {(
                   [
-                    { id: 'paste' as InputMethod, label: 'Paste Text', icon: FileText },
-                    { id: 'upload' as InputMethod, label: 'Upload Document', icon: Upload },
-                    { id: 'simulation' as InputMethod, label: 'Data Simulasi', icon: PlayCircle },
+                    { id: 'paste' as InputMethod, short: 'Teks', label: 'Paste Text', icon: FileText },
+                    { id: 'upload' as InputMethod, short: 'Unggah', label: 'Upload Document', icon: Upload },
+                    { id: 'simulation' as InputMethod, short: 'Simulasi', label: 'Data Simulasi', icon: PlayCircle },
                   ]
                 ).map((tab) => {
                   const Icon = tab.icon;
@@ -531,14 +575,15 @@ export function CreateMinutesView({
                       key={tab.id}
                       type="button"
                       onClick={() => setInputMethod(tab.id)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                      className={`min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                         active
                           ? 'bg-white dark:bg-[#10213B] text-[#10213B] dark:text-white shadow-xs'
                           : 'text-slate-600 dark:text-slate-300 hover:text-[#10213B] dark:hover:text-white'
                       }`}
                     >
-                      <Icon className="w-3.5 h-3.5" />
-                      {tab.label}
+                      <Icon className="w-3.5 h-3.5 shrink-0" />
+                      <span className="sm:hidden">{tab.short}</span>
+                      <span className="hidden sm:inline">{tab.label}</span>
                     </button>
                   );
                 })}
@@ -636,14 +681,14 @@ export function CreateMinutesView({
 
               <textarea
                 id="raw-notes-textarea"
-                rows={9}
+                rows={8}
                 value={rawNotes}
                 onChange={(e) => {
                   setRawNotes(e.target.value);
                   if (validationError) setValidationError(null);
                 }}
                 placeholder="Tempel catatan rapat mentah, poin diskusi, atau transkrip percakapan kerja di sini..."
-                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-4 py-3 text-sm text-[#10213B] dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50/50 dark:bg-slate-900/50 px-3.5 sm:px-4 py-3 text-base sm:text-sm text-[#10213B] dark:text-slate-100 leading-relaxed focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
               />
             </div>
 
@@ -658,7 +703,7 @@ export function CreateMinutesView({
             )}
 
             {/* Privacy Notice */}
-            <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
+            <div className="rounded-xl bg-amber-50/80 dark:bg-amber-950/30 border border-amber-200/80 dark:border-amber-800/60 px-3.5 sm:px-4 py-3 text-xs text-amber-900 dark:text-amber-200 flex items-start gap-2.5">
               <ShieldAlert className="w-4 h-4 text-[#F59E0B] shrink-0 mt-0.5" />
               <span>
                 Gunakan data simulasi atau data yang telah diizinkan perusahaan. Hindari memasukkan informasi rahasia dan data pribadi sensitif.
@@ -666,12 +711,12 @@ export function CreateMinutesView({
             </div>
 
             {/* Action Buttons */}
-            <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-              <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex flex-col-reverse sm:flex-row sm:flex-wrap sm:items-center justify-between gap-2.5 sm:gap-3 pt-1">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
                 <button
                   type="button"
                   onClick={handleClear}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
                 >
                   <Eraser className="w-4 h-4" />
                   Bersihkan
@@ -682,7 +727,7 @@ export function CreateMinutesView({
                     setInputMethod('simulation');
                     handleLoadSimulation(SIMULATION_CASES[0].id);
                   }}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-[#10213B] dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-medium text-[#10213B] dark:text-slate-200 border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
                 >
                   <PlayCircle className="w-4 h-4 text-[#0077B6] dark:text-[#00B4D8]" />
                   Muat Contoh
@@ -693,7 +738,7 @@ export function CreateMinutesView({
                 type="button"
                 onClick={runAnalysis}
                 disabled={isExtractingFile}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#0077B6] hover:bg-[#005F94] disabled:opacity-50 transition-colors shadow-xs whitespace-nowrap"
+                className="min-h-[48px] sm:min-h-[44px] w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#0077B6] hover:bg-[#005F94] disabled:opacity-50 transition-colors shadow-xs whitespace-nowrap"
               >
                 <Sparkles className="w-4 h-4" />
                 Analisis dengan GRACIA
@@ -761,6 +806,7 @@ export function CreateMinutesView({
           isUpdatingAnalysis={isUpdatingClarification}
           updateError={clarificationError}
           isSavedInHistory={isSavedInHistory(activeMeeting.id)}
+          isCloudSynced={isCloudSynced}
           onChangeMeeting={(updated) => setActiveMeeting(updated)}
           onSaveMeeting={onSaveMeeting}
           onReanalyzeWithClarifications={handleReanalyzeWithClarifications}

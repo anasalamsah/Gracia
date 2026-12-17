@@ -6,6 +6,7 @@ import {
   Download,
   ExternalLink,
   HardDrive,
+  Cloud,
 } from 'lucide-react';
 import type { SavedMeeting } from '../types/gracia';
 import { DIVISIONS } from '../types/gracia';
@@ -14,6 +15,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 
 interface HistoryViewProps {
   meetings: SavedMeeting[];
+  isCloudSynced?: boolean;
   onOpenMeeting: (meeting: SavedMeeting) => void;
   onDeleteMeeting: (meetingId: string) => void;
   onClearAllData: () => void;
@@ -22,6 +24,7 @@ interface HistoryViewProps {
 
 export function HistoryView({
   meetings,
+  isCloudSynced = false,
   onOpenMeeting,
   onDeleteMeeting,
   onClearAllData,
@@ -49,17 +52,23 @@ export function HistoryView({
   }, [meetings, search, divisionFilter]);
 
   return (
-    <div className="space-y-6">
-      <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="space-y-4 sm:space-y-6">
+      <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#10213B] dark:text-white">
+            <h1 className="text-lg sm:text-2xl font-bold text-[#10213B] dark:text-white">
               Riwayat Rapat Tersimpan
             </h1>
-            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1 flex items-center gap-1.5">
-              <HardDrive className="w-4 h-4 text-[#0077B6] dark:text-[#00B4D8] shrink-0" />
+            <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-1 flex items-start sm:items-center gap-1.5">
+              {isCloudSynced ? (
+                <Cloud className="w-4 h-4 text-[#0077B6] dark:text-[#00B4D8] shrink-0 mt-0.5 sm:mt-0" />
+              ) : (
+                <HardDrive className="w-4 h-4 text-[#0077B6] dark:text-[#00B4D8] shrink-0 mt-0.5 sm:mt-0" />
+              )}
               <span>
-                Data tersimpan secara lokal pada perangkat dan browser yang Anda gunakan saat ini.
+                {isCloudSynced
+                  ? 'Riwayat rapat tersinkronisasi aman pada akun Cloud Firebase Anda lintas perangkat.'
+                  : 'Data tersimpan secara lokal pada perangkat ini. Masuk dengan Google untuk sinkronisasi Cloud.'}
               </span>
             </p>
           </div>
@@ -68,7 +77,7 @@ export function HistoryView({
             <button
               type="button"
               onClick={() => setConfirmResetAll(true)}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/70 border border-red-200 dark:border-red-800/60 transition-colors self-start whitespace-nowrap"
+              className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-2 px-4 py-2 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 bg-red-50 dark:bg-red-950/40 hover:bg-red-100 dark:hover:bg-red-950/70 border border-red-200 dark:border-red-800/60 transition-colors self-stretch sm:self-start whitespace-nowrap"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Hapus Seluruh Data
@@ -85,7 +94,7 @@ export function HistoryView({
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Cari judul rapat, peserta, atau ringkasan..."
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2.5 text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2.5 text-base sm:text-sm text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
             />
           </div>
 
@@ -93,7 +102,7 @@ export function HistoryView({
             aria-label="Filter divisi riwayat rapat"
             value={divisionFilter}
             onChange={(e) => setDivisionFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 py-2.5 text-sm text-slate-700 dark:text-slate-200"
+            className="min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3.5 py-2.5 text-base sm:text-sm text-slate-700 dark:text-slate-200"
           >
             <option value="all">Semua Divisi</option>
             {DIVISIONS.map((div) => (
@@ -160,40 +169,42 @@ export function HistoryView({
                 </p>
               </div>
 
-              <div className="flex flex-wrap items-center gap-2 shrink-0">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => onOpenMeeting(mtg)}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold text-white bg-[#0077B6] hover:bg-[#005F94] transition-colors whitespace-nowrap"
+                  className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold text-white bg-[#0077B6] hover:bg-[#005F94] transition-colors whitespace-nowrap"
                 >
                   <ExternalLink className="w-3.5 h-3.5" />
                   Buka & Edit
                 </button>
-                <button
-                  type="button"
-                  onClick={() => exportAsPdf(mtg)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-[#10213B] dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  PDF
-                </button>
-                <button
-                  type="button"
-                  onClick={() => exportAsDocx(mtg)}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-[#10213B] dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Word
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setMeetingToDelete(mtg.id)}
-                  aria-label={`Hapus riwayat ${mtg.metadata.title}`}
-                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
-                >
-                  <Trash2 className="w-3.5 h-3.5" />
-                  Hapus
-                </button>
+                <div className="grid grid-cols-3 sm:flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => exportAsPdf(mtg)}
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-[#10213B] dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    PDF
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => exportAsDocx(mtg)}
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-[#10213B] dark:text-slate-100 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                  >
+                    <Download className="w-3.5 h-3.5" />
+                    Word
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setMeetingToDelete(mtg.id)}
+                    aria-label={`Hapus riwayat ${mtg.metadata.title}`}
+                    className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors whitespace-nowrap"
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                    Hapus
+                  </button>
+                </div>
               </div>
             </article>
           ))}
@@ -214,8 +225,12 @@ export function HistoryView({
 
       <ConfirmDialog
         open={confirmResetAll}
-        title="Hapus Seluruh Data Lokal"
-        description="Seluruh riwayat rapat dan seluruh tugas pada Action Tracker yang tersimpan di browser ini akan dihapus permanen. Lanjutkan?"
+        title={isCloudSynced ? 'Hapus Seluruh Data Cloud' : 'Hapus Seluruh Data Lokal'}
+        description={
+          isCloudSynced
+            ? 'Seluruh riwayat rapat dan seluruh tugas pada Action Tracker di akun Cloud Firebase Anda akan dihapus permanen. Lanjutkan?'
+            : 'Seluruh riwayat rapat dan seluruh tugas pada Action Tracker yang tersimpan di browser ini akan dihapus permanen. Lanjutkan?'
+        }
         confirmLabel="Ya, Hapus Semua Data"
         onConfirm={() => {
           onClearAllData();

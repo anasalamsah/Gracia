@@ -52,8 +52,9 @@ interface AnalysisResultTabsProps {
   isUpdatingAnalysis: boolean;
   updateError: string | null;
   isSavedInHistory: boolean;
+  isCloudSynced?: boolean;
   onChangeMeeting: (updated: SavedMeeting) => void;
-  onSaveMeeting: (meeting: SavedMeeting) => { isUpdate: boolean };
+  onSaveMeeting: (meeting: SavedMeeting) => Promise<{ isUpdate: boolean }> | { isUpdate: boolean };
   onReanalyzeWithClarifications: (meeting: SavedMeeting) => Promise<void>;
   onRestyleCommunications: (
     meeting: SavedMeeting,
@@ -97,6 +98,7 @@ export function AnalysisResultTabs({
   isUpdatingAnalysis,
   updateError,
   isSavedInHistory,
+  isCloudSynced = false,
   onChangeMeeting,
   onSaveMeeting,
   onReanalyzeWithClarifications,
@@ -105,6 +107,8 @@ export function AnalysisResultTabs({
   const [activeTab, setActiveTab] = useState<ResultTabId>('summary');
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [saveFeedback, setSaveFeedback] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState<boolean>(false);
 
   // Action Plan filter & sort states
   const [picFilter, setPicFilter] = useState<string>('all');
@@ -145,14 +149,30 @@ export function AnalysisResultTabs({
     }
   };
 
-  const handleSaveClick = () => {
-    const res = onSaveMeeting(meeting);
-    setSaveFeedback(
-      res.isUpdate
-        ? 'Perubahan rapat dan tindak lanjut berhasil diperbarui tanpa duplikasi (tersimpan di browser ini).'
-        : 'Notulen dan Action Plan berhasil disimpan ke Riwayat Rapat & Action Tracker (tersimpan di browser ini).'
-    );
-    setTimeout(() => setSaveFeedback(null), 5000);
+  const handleSaveClick = async () => {
+    setIsSaving(true);
+    setSaveError(null);
+    setSaveFeedback(null);
+    try {
+      const res = await onSaveMeeting(meeting);
+      const storageLabel = isCloudSynced
+        ? 'tersinkron di Cloud Firebase'
+        : 'tersimpan di perangkat ini';
+      setSaveFeedback(
+        res.isUpdate
+          ? `Perubahan rapat dan tindak lanjut berhasil diperbarui tanpa duplikasi (${storageLabel}).`
+          : `Notulen dan Action Plan berhasil disimpan ke Riwayat Rapat & Action Tracker (${storageLabel}).`
+      );
+      setTimeout(() => setSaveFeedback(null), 5000);
+    } catch (err) {
+      setSaveError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal menyimpan notulen. Silakan coba lagi.'
+      );
+    } finally {
+      setIsSaving(false);
+    }
   };
 
   const uniquePics = useMemo(() => {
@@ -256,17 +276,19 @@ export function AnalysisResultTabs({
     <div className="space-y-5">
       {/* Verification Warning & Save / Export Toolbar */}
       <div className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 sm:p-5 shadow-xs space-y-4">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400">
-              <Info className="w-4 h-4 shrink-0" />
+            <div className="flex items-start sm:items-center gap-2 text-xs font-medium text-amber-700 dark:text-amber-400">
+              <Info className="w-4 h-4 shrink-0 mt-0.5 sm:mt-0" />
               <span>Draf hasil pengolahan AI — memerlukan verifikasi manusia sebelum didistribusikan.</span>
             </div>
-            <h2 className="text-lg font-bold text-[#10213B] dark:text-white">
+            <h2 className="text-base sm:text-lg font-bold text-[#10213B] dark:text-white">
               {meeting.metadata.title || 'Hasil Analisis Rapat'}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Data hanya disimpan pada perangkat dan browser yang Anda gunakan setelah tombol Simpan ditekan.
+              {isCloudSynced
+                ? 'Data tersinkronisasi aman ke akun Cloud Firebase Anda setelah tombol Simpan ditekan.'
+                : 'Data disimpan secara lokal pada perangkat ini setelah tombol Simpan ditekan.'}
             </p>
           </div>
 
@@ -274,10 +296,15 @@ export function AnalysisResultTabs({
             <button
               type="button"
               onClick={handleSaveClick}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#16A34A] hover:bg-emerald-700 transition-colors shadow-xs whitespace-nowrap"
+              disabled={isSaving}
+              className="min-h-[44px] w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-sm font-semibold text-white bg-[#16A34A] hover:bg-emerald-700 disabled:opacity-60 transition-colors shadow-xs whitespace-nowrap"
             >
               <Save className="w-4 h-4" />
-              {isSavedInHistory ? 'Perbarui Riwayat' : 'Simpan Riwayat'}
+              {isSaving
+                ? 'Menyimpan...'
+                : isSavedInHistory
+                ? 'Perbarui Riwayat'
+                : 'Simpan Riwayat'}
             </button>
           </div>
         </div>
@@ -292,74 +319,90 @@ export function AnalysisResultTabs({
           </div>
         )}
 
+        {saveError && (
+          <div
+            role="alert"
+            className="rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-800/60 px-4 py-2.5 text-xs font-medium text-red-700 dark:text-red-300 flex items-center gap-2"
+          >
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{saveError}</span>
+          </div>
+        )}
+
         {/* Export Buttons Row */}
-        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 flex flex-wrap items-center gap-2">
-          <span className="text-xs font-semibold text-slate-500 dark:text-slate-400 mr-1">
+        <div className="pt-3 border-t border-slate-100 dark:border-slate-800 space-y-2 sm:space-y-0 sm:flex sm:flex-wrap sm:items-center sm:gap-2">
+          <span className="block sm:inline text-xs font-semibold text-slate-500 dark:text-slate-400 sm:mr-1">
             Salin & Unduh:
           </span>
-          <button
-            type="button"
-            onClick={() =>
-              handleCopy('exec', buildExecutiveSummaryPlainText(meeting))
-            }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-          >
-            {copiedKey === 'exec' ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
-            Copy Executive Summary
-          </button>
-          <button
-            type="button"
-            onClick={() => handleCopy('minutes', buildMinutesPlainText(meeting))}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-          >
-            {copiedKey === 'minutes' ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
-            Copy Notulen
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              handleCopy(
-                'email',
-                `Subjek: ${analysis.communications.atasan.subject}\n\n${analysis.communications.atasan.body}`
-              )
-            }
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
-          >
-            {copiedKey === 'email' ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
-            Copy Email
-          </button>
-          <button
-            type="button"
-            onClick={() => exportAsPdf(meeting)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#10213B] text-white hover:bg-[#1B3358] transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download PDF
-          </button>
-          <button
-            type="button"
-            onClick={() => exportAsDocx(meeting)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0077B6] text-white hover:bg-[#005F94] transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download Word (.docx)
-          </button>
-          <button
-            type="button"
-            onClick={() => exportAsExcel(meeting)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download Excel (.xlsx)
-          </button>
-          <button
-            type="button"
-            onClick={() => exportAsTxt(meeting)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Download TXT
-          </button>
+          <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() =>
+                handleCopy('exec', buildExecutiveSummaryPlainText(meeting))
+              }
+              className="min-h-[40px] sm:min-h-0 col-span-2 sm:col-span-1 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+            >
+              {copiedKey === 'exec' ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
+              Copy Executive Summary
+            </button>
+            <button
+              type="button"
+              onClick={() => handleCopy('minutes', buildMinutesPlainText(meeting))}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+            >
+              {copiedKey === 'minutes' ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
+              Copy Notulen
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                handleCopy(
+                  'email',
+                  `Subjek: ${analysis.communications.atasan.subject}\n\n${analysis.communications.atasan.body}`
+                )
+              }
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+            >
+              {copiedKey === 'email' ? <Check className="w-3.5 h-3.5 text-[#16A34A]" /> : <Copy className="w-3.5 h-3.5" />}
+              Copy Email
+            </button>
+            <button
+              type="button"
+              onClick={() => exportAsPdf(meeting)}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#10213B] text-white hover:bg-[#1B3358] transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="sm:hidden">PDF</span>
+              <span className="hidden sm:inline">Download PDF</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportAsDocx(meeting)}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#0077B6] text-white hover:bg-[#005F94] transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="sm:hidden">Word (.docx)</span>
+              <span className="hidden sm:inline">Download Word (.docx)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportAsExcel(meeting)}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-700 text-white hover:bg-emerald-800 transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="sm:hidden">Excel (.xlsx)</span>
+              <span className="hidden sm:inline">Download Excel (.xlsx)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => exportAsTxt(meeting)}
+              className="min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors whitespace-nowrap"
+            >
+              <Download className="w-3.5 h-3.5" />
+              <span className="sm:hidden">TXT</span>
+              <span className="hidden sm:inline">Download TXT</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -367,7 +410,7 @@ export function AnalysisResultTabs({
       <div
         role="tablist"
         aria-label="Hasil Analisis Rapat"
-        className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 overflow-x-auto"
+        className="flex items-center gap-1.5 p-1.5 rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 overflow-x-auto no-scrollbar snap-x"
       >
         {tabs.map((tab) => {
           const Icon = tab.icon;
@@ -379,7 +422,7 @@ export function AnalysisResultTabs({
               role="tab"
               aria-selected={isSelected}
               onClick={() => setActiveTab(tab.id)}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
+              className={`min-h-[44px] sm:min-h-0 snap-start inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-colors whitespace-nowrap shrink-0 ${
                 isSelected
                   ? 'bg-[#10213B] text-white dark:bg-[#0077B6]'
                   : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
@@ -546,14 +589,14 @@ export function AnalysisResultTabs({
 
       {/* TAB 3: ACTION PLAN */}
       {activeTab === 'action' && (
-        <div role="tabpanel" className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-6 space-y-4">
+        <div role="tabpanel" className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2">
               <select
                 aria-label="Filter berdasarkan PIC"
                 value={picFilter}
                 onChange={(e) => setPicFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
+                className="min-h-[42px] sm:min-h-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
               >
                 <option value="all">Semua PIC</option>
                 {uniquePics.map((pic) => (
@@ -567,7 +610,7 @@ export function AnalysisResultTabs({
                 aria-label="Filter berdasarkan Status"
                 value={statusFilter}
                 onChange={(e) => setStatusFilter(e.target.value)}
-                className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
+                className="min-h-[42px] sm:min-h-0 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200"
               >
                 <option value="all">Semua Status</option>
                 {STATUS_OPTIONS.map((st) => (
@@ -580,7 +623,7 @@ export function AnalysisResultTabs({
               <button
                 type="button"
                 onClick={() => setSortByDeadlineAsc((v) => !v)}
-                className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
+                className={`col-span-2 sm:col-span-1 min-h-[42px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl text-xs font-medium border transition-colors whitespace-nowrap ${
                   sortByDeadlineAsc
                     ? 'bg-[#0077B6]/10 border-[#0077B6] text-[#0077B6] dark:text-[#00B4D8]'
                     : 'border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300'
@@ -591,11 +634,11 @@ export function AnalysisResultTabs({
               </button>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2.5">
+            <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2.5">
               <button
                 type="button"
                 onClick={handleAddActionItem}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-[#10213B] dark:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-[#10213B] dark:text-white hover:bg-slate-200 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
               >
                 <Plus className="w-3.5 h-3.5" />
                 Tambah Tugas
@@ -603,15 +646,161 @@ export function AnalysisResultTabs({
               <button
                 type="button"
                 onClick={handleSaveClick}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0077B6] text-white hover:bg-[#005F94] transition-colors whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-[#0077B6] text-white hover:bg-[#005F94] transition-colors whitespace-nowrap"
               >
                 <Save className="w-3.5 h-3.5" />
-                Simpan ke Action Tracker
+                <span className="sm:hidden">Simpan Tugas</span>
+                <span className="hidden sm:inline">Simpan ke Action Tracker</span>
               </button>
             </div>
           </div>
 
-          <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+          {/* Mobile Editable Action Plan Cards */}
+          <div className="md:hidden space-y-3">
+            {filteredActionItems.length === 0 ? (
+              <div className="py-8 text-center text-xs text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-800 rounded-xl">
+                Tidak ada tugas tindak lanjut yang cocok dengan filter saat ini.
+              </div>
+            ) : (
+              filteredActionItems.map((item, idx) => (
+                <div
+                  key={item.id}
+                  className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/40 p-3.5 space-y-3"
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-mono font-semibold text-slate-500 dark:text-slate-400 tabular-nums">
+                      Tugas #{idx + 1} · Sumber: {item.sourceRef}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTaskId(item.id)}
+                      aria-label={`Hapus tugas ${item.task}`}
+                      className="min-h-[40px] min-w-[40px] flex items-center justify-center -mr-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                      Tindak Lanjut
+                    </label>
+                    <textarea
+                      rows={2}
+                      aria-label={`Tindak lanjut ${idx + 1}`}
+                      value={item.task}
+                      onChange={(e) =>
+                        handleActionFieldChange(item.id, 'task', e.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111E33] px-3 py-2 text-sm font-medium text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                    />
+                    {item.isUserClarified && (
+                      <span className="inline-block mt-1 text-[11px] font-medium text-[#0077B6] dark:text-[#00B4D8]">
+                        Hasil klarifikasi pengguna
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2.5">
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                        PIC
+                      </label>
+                      <input
+                        type="text"
+                        aria-label={`PIC tugas ${idx + 1}`}
+                        value={item.pic}
+                        onChange={(e) =>
+                          handleActionFieldChange(item.id, 'pic', e.target.value)
+                        }
+                        className="w-full min-h-[40px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111E33] px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                        Divisi
+                      </label>
+                      <select
+                        aria-label={`Divisi tugas ${idx + 1}`}
+                        value={item.division}
+                        onChange={(e) =>
+                          handleActionFieldChange(item.id, 'division', e.target.value)
+                        }
+                        className="w-full min-h-[40px] rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111E33] px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200"
+                      >
+                        {!DIVISIONS.includes(item.division as (typeof DIVISIONS)[number]) && (
+                          <option value={item.division}>{item.division}</option>
+                        )}
+                        {DIVISIONS.map((div) => (
+                          <option key={div} value={div}>
+                            {div}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                        Deadline
+                      </label>
+                      <input
+                        type="text"
+                        aria-label={`Deadline tugas ${idx + 1}`}
+                        value={item.deadline}
+                        onChange={(e) =>
+                          handleActionFieldChange(item.id, 'deadline', e.target.value)
+                        }
+                        className="w-full min-h-[40px] font-mono tabular-nums rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111E33] px-2.5 py-1.5 text-xs text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                      />
+                    </div>
+                    <div>
+                      <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                        Status
+                      </label>
+                      <select
+                        aria-label={`Status tugas ${idx + 1}`}
+                        value={item.status}
+                        onChange={(e) =>
+                          handleActionFieldChange(
+                            item.id,
+                            'status',
+                            e.target.value as TaskStatus
+                          )
+                        }
+                        className={`w-full min-h-[40px] rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${getStatusBadgeClasses(
+                          item.status
+                        )}`}
+                      >
+                        {STATUS_OPTIONS.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="block text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-1">
+                      Catatan
+                    </label>
+                    <textarea
+                      rows={2}
+                      aria-label={`Catatan tugas ${idx + 1}`}
+                      value={item.notes}
+                      placeholder="-"
+                      onChange={(e) =>
+                        handleActionFieldChange(item.id, 'notes', e.target.value)
+                      }
+                      className="w-full rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#111E33] px-3 py-2 text-xs text-slate-600 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+                    />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+
+          {/* Desktop Action Plan Table */}
+          <div className="hidden md:block overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
             <table className="w-full text-left border-collapse min-w-[1220px]">
               <thead>
                 <tr className="bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-600 dark:text-slate-300">

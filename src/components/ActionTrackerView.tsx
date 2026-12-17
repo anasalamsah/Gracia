@@ -9,6 +9,7 @@ import {
   Calendar,
   Trash2,
   CheckSquare,
+  SlidersHorizontal,
 } from 'lucide-react';
 import type { ActionItem, TaskStatus } from '../types/gracia';
 import { DIVISIONS } from '../types/gracia';
@@ -64,6 +65,13 @@ export function ActionTrackerView({
   const [deadlineFilter, setDeadlineFilter] = useState<DeadlineFilter>('all');
   const [dateExactFilter, setDateExactFilter] = useState('');
   const [taskToDelete, setTaskToDelete] = useState<string | null>(null);
+  const [showMobileFilters, setShowMobileFilters] = useState(false);
+
+  const activeFilterCount =
+    (picFilter !== 'all' ? 1 : 0) +
+    (divisionFilter !== 'all' ? 1 : 0) +
+    (deadlineFilter !== 'all' ? 1 : 0) +
+    (dateExactFilter ? 1 : 0);
 
   const uniquePics = useMemo(() => {
     const s = new Set<string>();
@@ -154,12 +162,12 @@ export function ActionTrackerView({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header + Progress Bar */}
-      <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 sm:p-6 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
           <div>
-            <h1 className="text-xl sm:text-2xl font-bold text-[#10213B] dark:text-white">
+            <h1 className="text-lg sm:text-2xl font-bold text-[#10213B] dark:text-white">
               Action Tracker Lintas Divisi
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
@@ -167,23 +175,24 @@ export function ActionTrackerView({
             </p>
           </div>
 
-          <div className="inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 self-start">
+          <div className="grid grid-cols-2 sm:inline-flex items-center p-1 rounded-xl bg-slate-100 dark:bg-slate-800 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => setViewMode('table')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 viewMode === 'table'
                   ? 'bg-white dark:bg-[#10213B] text-[#10213B] dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
               }`}
             >
               <LayoutList className="w-3.5 h-3.5" />
-              Table View
+              <span className="sm:hidden">Daftar</span>
+              <span className="hidden sm:inline">Table View</span>
             </button>
             <button
               type="button"
               onClick={() => setViewMode('kanban')}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`min-h-[40px] sm:min-h-0 inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
                 viewMode === 'kanban'
                   ? 'bg-white dark:bg-[#10213B] text-[#10213B] dark:text-white shadow-xs'
                   : 'text-slate-600 dark:text-slate-300'
@@ -215,9 +224,9 @@ export function ActionTrackerView({
       </section>
 
       {/* Filters */}
-      <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 shadow-xs">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
-          <div className="relative">
+      <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-3.5 sm:p-4 shadow-xs space-y-3 sm:space-y-0">
+        <div className="flex items-center gap-2 sm:hidden">
+          <div className="relative flex-1">
             <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="search"
@@ -225,7 +234,37 @@ export function ActionTrackerView({
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari tugas, PIC, atau rapat..."
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+              className="w-full min-h-[44px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-base text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
+            />
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowMobileFilters((v) => !v)}
+            aria-expanded={showMobileFilters}
+            className={`min-h-[44px] px-3.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors ${
+              showMobileFilters || activeFilterCount > 0
+                ? 'bg-[#0077B6]/10 border-[#0077B6] text-[#0077B6] dark:text-[#00B4D8]'
+                : 'border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-slate-700 dark:text-slate-200'
+            }`}
+          >
+            <SlidersHorizontal className="w-4 h-4" />
+            <span>Filter</span>
+            {activeFilterCount > 0 && (
+              <span className="font-mono tabular-nums">({activeFilterCount})</span>
+            )}
+          </button>
+        </div>
+
+        <div className={`${showMobileFilters ? 'grid' : 'hidden sm:grid'} grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3`}>
+          <div className="relative hidden sm:block">
+            <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              aria-label="Cari tindak lanjut atau PIC"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari tugas, PIC, atau rapat..."
+              className="w-full min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-3 py-2 text-xs text-[#10213B] dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-[#0077B6]"
             />
           </div>
 
@@ -233,7 +272,7 @@ export function ActionTrackerView({
             aria-label="Filter PIC"
             value={picFilter}
             onChange={(e) => setPicFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+            className="min-h-[44px] sm:min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm sm:text-xs text-slate-700 dark:text-slate-200"
           >
             <option value="all">Semua PIC</option>
             {uniquePics.map((p) => (
@@ -247,7 +286,7 @@ export function ActionTrackerView({
             aria-label="Filter Divisi"
             value={divisionFilter}
             onChange={(e) => setDivisionFilter(e.target.value)}
-            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+            className="min-h-[44px] sm:min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm sm:text-xs text-slate-700 dark:text-slate-200"
           >
             <option value="all">Semua Divisi</option>
             {uniqueDivisions.map((d) => (
@@ -261,7 +300,7 @@ export function ActionTrackerView({
             aria-label="Filter Status Deadline"
             value={deadlineFilter}
             onChange={(e) => setDeadlineFilter(e.target.value as DeadlineFilter)}
-            className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-xs text-slate-700 dark:text-slate-200"
+            className="min-h-[44px] sm:min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-2 text-sm sm:text-xs text-slate-700 dark:text-slate-200"
           >
             <option value="all">Semua Tenggat Waktu</option>
             <option value="overdue">Terlambat (Overdue)</option>
@@ -276,13 +315,13 @@ export function ActionTrackerView({
               aria-label="Filter tanggal deadline tertentu"
               value={dateExactFilter}
               onChange={(e) => setDateExactFilter(e.target.value)}
-              className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-2 py-2 text-xs text-slate-700 dark:text-slate-200"
+              className="w-full min-h-[44px] sm:min-h-[42px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 pl-9 pr-2 py-2 text-sm sm:text-xs text-slate-700 dark:text-slate-200"
             />
             {dateExactFilter && (
               <button
                 type="button"
                 onClick={() => setDateExactFilter('')}
-                className="text-xs text-[#0077B6] hover:underline shrink-0"
+                className="min-h-[44px] px-2 text-xs text-[#0077B6] hover:underline shrink-0"
               >
                 Reset
               </button>
@@ -312,81 +351,153 @@ export function ActionTrackerView({
           </button>
         </section>
       ) : viewMode === 'table' ? (
-        <section className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse min-w-[880px]">
-              <thead>
-                <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  <th className="py-3 pr-4">Tindak Lanjut & Rapat</th>
-                  <th className="py-3 px-3">PIC</th>
-                  <th className="py-3 px-3">Divisi</th>
-                  <th className="py-3 px-3">Deadline</th>
-                  <th className="py-3 px-3">Indikator Waktu</th>
-                  <th className="py-3 px-3">Status</th>
-                  <th className="py-3 pl-3 text-center">Hapus</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
-                {filteredTasks.length === 0 ? (
-                  <tr>
-                    <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">
-                      Tidak ada tugas yang sesuai dengan filter.
-                    </td>
-                  </tr>
-                ) : (
-                  filteredTasks.map((task) => (
-                    <tr key={task.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
-                      <td className="py-3.5 pr-4">
-                        <p className="text-sm font-semibold text-[#10213B] dark:text-slate-100">
-                          {task.task}
-                        </p>
-                        <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {task.meetingTitle} · Sumber: {task.sourceRef}
-                        </p>
-                      </td>
-                      <td className="py-3.5 px-3 text-slate-700 dark:text-slate-200 font-medium">
+        <>
+          {/* Mobile Card List */}
+          <section className="md:hidden space-y-3">
+            {filteredTasks.length === 0 ? (
+              <div className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-8 text-center text-xs text-slate-500 dark:text-slate-400">
+                Tidak ada tugas yang sesuai dengan filter.
+              </div>
+            ) : (
+              filteredTasks.map((task) => (
+                <article
+                  key={task.id}
+                  className="rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-4 shadow-xs space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <h2 className="text-sm font-semibold text-[#10213B] dark:text-slate-100 leading-snug">
+                        {task.task}
+                      </h2>
+                      <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                        {task.meetingTitle} · Sumber: {task.sourceRef}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setTaskToDelete(task.id)}
+                      aria-label={`Hapus tugas ${task.task}`}
+                      className="min-h-[44px] min-w-[44px] -mt-2 -mr-2 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors shrink-0"
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 text-xs text-slate-600 dark:text-slate-300">
+                    <div>
+                      <span className="text-slate-400 block text-[11px]">PIC & Divisi</span>
+                      <span className="font-medium text-[#10213B] dark:text-slate-200">
                         {task.pic}
-                      </td>
-                      <td className="py-3.5 px-3 text-slate-600 dark:text-slate-300">
-                        {task.division}
-                      </td>
-                      <td className="py-3.5 px-3 font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                      </span>{' '}
+                      · {task.division}
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block text-[11px]">Deadline</span>
+                      <span className="font-mono tabular-nums font-medium text-[#10213B] dark:text-slate-200">
                         {task.deadline}
-                      </td>
-                      <td className="py-3.5 px-3">{renderDeadlineBadge(task)}</td>
-                      <td className="py-3.5 px-3">
-                        <select
-                          aria-label={`Ubah status ${task.task}`}
-                          value={task.status}
-                          onChange={(e) =>
-                            onUpdateTaskStatus(task.id, e.target.value as TaskStatus)
-                          }
-                          className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-[#10213B] dark:text-slate-100"
-                        >
-                          {KANBAN_COLUMNS.map((c) => (
-                            <option key={c.status} value={c.status}>
-                              {c.status}
-                            </option>
-                          ))}
-                        </select>
-                      </td>
-                      <td className="py-3.5 pl-3 text-center">
-                        <button
-                          type="button"
-                          onClick={() => setTaskToDelete(task.id)}
-                          aria-label={`Hapus tugas ${task.task}`}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-3 pt-2 border-t border-slate-100 dark:border-slate-800">
+                    <div className="shrink-0">{renderDeadlineBadge(task)}</div>
+                    <select
+                      aria-label={`Ubah status ${task.task}`}
+                      value={task.status}
+                      onChange={(e) =>
+                        onUpdateTaskStatus(task.id, e.target.value as TaskStatus)
+                      }
+                      className="min-h-[40px] rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-3 py-1.5 text-xs font-semibold text-[#10213B] dark:text-slate-100"
+                    >
+                      {KANBAN_COLUMNS.map((c) => (
+                        <option key={c.status} value={c.status}>
+                          {c.status}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </article>
+              ))
+            )}
+          </section>
+
+          {/* Desktop Table */}
+          <section className="hidden md:block rounded-2xl bg-white dark:bg-[#111E33] border border-slate-200/90 dark:border-slate-800 p-5 shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse min-w-[880px]">
+                <thead>
+                  <tr className="border-b border-slate-200 dark:border-slate-800 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    <th className="py-3 pr-4">Tindak Lanjut & Rapat</th>
+                    <th className="py-3 px-3">PIC</th>
+                    <th className="py-3 px-3">Divisi</th>
+                    <th className="py-3 px-3">Deadline</th>
+                    <th className="py-3 px-3">Indikator Waktu</th>
+                    <th className="py-3 px-3">Status</th>
+                    <th className="py-3 pl-3 text-center">Hapus</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                  {filteredTasks.length === 0 ? (
+                    <tr>
+                      <td colSpan={7} className="py-8 text-center text-slate-500 dark:text-slate-400">
+                        Tidak ada tugas yang sesuai dengan filter.
                       </td>
                     </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                  ) : (
+                    filteredTasks.map((task) => (
+                      <tr key={task.id} className="hover:bg-slate-50/70 dark:hover:bg-slate-800/30">
+                        <td className="py-3.5 pr-4">
+                          <p className="text-sm font-semibold text-[#10213B] dark:text-slate-100">
+                            {task.task}
+                          </p>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                            {task.meetingTitle} · Sumber: {task.sourceRef}
+                          </p>
+                        </td>
+                        <td className="py-3.5 px-3 text-slate-700 dark:text-slate-200 font-medium">
+                          {task.pic}
+                        </td>
+                        <td className="py-3.5 px-3 text-slate-600 dark:text-slate-300">
+                          {task.division}
+                        </td>
+                        <td className="py-3.5 px-3 font-mono tabular-nums text-slate-700 dark:text-slate-200">
+                          {task.deadline}
+                        </td>
+                        <td className="py-3.5 px-3">{renderDeadlineBadge(task)}</td>
+                        <td className="py-3.5 px-3">
+                          <select
+                            aria-label={`Ubah status ${task.task}`}
+                            value={task.status}
+                            onChange={(e) =>
+                              onUpdateTaskStatus(task.id, e.target.value as TaskStatus)
+                            }
+                            className="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 px-2.5 py-1.5 text-xs font-semibold text-[#10213B] dark:text-slate-100"
+                          >
+                            {KANBAN_COLUMNS.map((c) => (
+                              <option key={c.status} value={c.status}>
+                                {c.status}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                        <td className="py-3.5 pl-3 text-center">
+                          <button
+                            type="button"
+                            onClick={() => setTaskToDelete(task.id)}
+                            aria-label={`Hapus tugas ${task.task}`}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40 transition-colors"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </>
       ) : (
         /* KANBAN BOARD */
         <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">

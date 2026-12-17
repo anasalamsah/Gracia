@@ -1,0 +1,470 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Default deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAllowedEmail() {
+      return isSignedIn()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email is string
+        && request.auth.token.email.lower() in ['alamsah.anas@gmail.com'];
+    }
+
+    function isVerifiedUser() {
+      return isAllowedEmail();
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && isOwner(userId);
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserAccount(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'displayName', 'photoURL', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.displayName, 0, 120)
+        && isValidString(data.photoURL, 0, 500)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserPrivateProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'email', 'createdAt', 'updatedAt'])
+        && data.uid == userId
+        && isValidId(data.uid)
+        && isValidString(data.email, 3, 254)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidUserSettings(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'theme',
+          'defaultDivision',
+          'defaultLocation',
+          'defaultCommFormat',
+          'defaultCommTone',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'theme',
+          'defaultDivision',
+          'defaultLocation',
+          'defaultCommFormat',
+          'defaultCommTone',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.theme in ['light', 'dark']
+        && isValidString(data.defaultDivision, 1, 60)
+        && isValidString(data.defaultLocation, 0, 200)
+        && data.defaultCommFormat in ['Email formal', 'Pesan WhatsApp', 'Memo internal']
+        && data.defaultCommTone in ['Formal', 'Profesional', 'Semi formal', 'Ringkas']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMeetingMetadata(meta) {
+      return meta is map
+        && meta.keys().hasAll([
+          'title',
+          'date',
+          'time',
+          'location',
+          'division',
+          'leader',
+          'notetaker',
+          'participants',
+          'agenda'
+        ])
+        && meta.keys().hasOnly([
+          'title',
+          'date',
+          'time',
+          'location',
+          'division',
+          'leader',
+          'notetaker',
+          'participants',
+          'agenda'
+        ])
+        && isValidString(meta.title, 0, 300)
+        && isValidString(meta.date, 0, 60)
+        && isValidString(meta.time, 0, 100)
+        && isValidString(meta.location, 0, 200)
+        && isValidString(meta.division, 0, 100)
+        && isValidString(meta.leader, 0, 200)
+        && isValidString(meta.notetaker, 0, 200)
+        && isValidString(meta.participants, 0, 1000)
+        && isValidString(meta.agenda, 0, 1000);
+    }
+
+    function isValidMinutesMap(minutes) {
+      return minutes is map
+        && minutes.keys().hasAll([
+          'identitasRapat',
+          'agendaRapat',
+          'daftarPeserta',
+          'pokokPembahasan',
+          'permasalahan',
+          'keputusanRapat',
+          'usulanMenunggu',
+          'tindakLanjut',
+          'penutup'
+        ])
+        && minutes.keys().hasOnly([
+          'identitasRapat',
+          'agendaRapat',
+          'daftarPeserta',
+          'pokokPembahasan',
+          'permasalahan',
+          'keputusanRapat',
+          'usulanMenunggu',
+          'tindakLanjut',
+          'penutup'
+        ])
+        && isValidString(minutes.identitasRapat, 0, 10000)
+        && isValidString(minutes.agendaRapat, 0, 10000)
+        && isValidString(minutes.daftarPeserta, 0, 10000)
+        && isValidString(minutes.pokokPembahasan, 0, 20000)
+        && isValidString(minutes.permasalahan, 0, 20000)
+        && isValidString(minutes.keputusanRapat, 0, 20000)
+        && isValidString(minutes.usulanMenunggu, 0, 20000)
+        && isValidString(minutes.tindakLanjut, 0, 20000)
+        && isValidString(minutes.penutup, 0, 10000);
+    }
+
+    function isValidCommItem(item) {
+      return item is map
+        && item.keys().hasAll(['subject', 'body'])
+        && item.keys().hasOnly(['subject', 'body'])
+        && isValidString(item.subject, 0, 1000)
+        && isValidString(item.body, 0, 20000);
+    }
+
+    function isValidCommunicationsMap(comms) {
+      return comms is map
+        && comms.keys().hasAll(['atasan', 'rekanKerja', 'anggotaTim'])
+        && comms.keys().hasOnly(['atasan', 'rekanKerja', 'anggotaTim'])
+        && isValidCommItem(comms.atasan)
+        && isValidCommItem(comms.rekanKerja)
+        && isValidCommItem(comms.anggotaTim);
+    }
+
+    function isValidMeetingAnalysis(analysis) {
+      return analysis is map
+        && analysis.keys().hasAll([
+          'executiveSummary',
+          'meetingObjective',
+          'keyDiscussionPoints',
+          'minutes',
+          'actionItems',
+          'facts',
+          'decisions',
+          'proposals',
+          'clarifications',
+          'communications'
+        ])
+        && analysis.keys().hasOnly([
+          'executiveSummary',
+          'meetingObjective',
+          'keyDiscussionPoints',
+          'minutes',
+          'actionItems',
+          'facts',
+          'decisions',
+          'proposals',
+          'clarifications',
+          'communications'
+        ])
+        && isValidString(analysis.executiveSummary, 0, 10000)
+        && isValidString(analysis.meetingObjective, 0, 3000)
+        && analysis.keyDiscussionPoints is list
+        && analysis.keyDiscussionPoints.size() <= 50
+        && (analysis.keyDiscussionPoints.size() == 0 || isValidString(analysis.keyDiscussionPoints[0], 0, 1000))
+        && isValidMinutesMap(analysis.minutes)
+        && analysis.actionItems is list
+        && analysis.actionItems.size() <= 100
+        && (analysis.actionItems.size() == 0 || analysis.actionItems[0] is map)
+        && analysis.facts is list
+        && analysis.facts.size() <= 100
+        && (analysis.facts.size() == 0 || analysis.facts[0] is map)
+        && analysis.decisions is list
+        && analysis.decisions.size() <= 100
+        && (analysis.decisions.size() == 0 || analysis.decisions[0] is map)
+        && analysis.proposals is list
+        && analysis.proposals.size() <= 100
+        && (analysis.proposals.size() == 0 || analysis.proposals[0] is map)
+        && analysis.clarifications is list
+        && analysis.clarifications.size() <= 50
+        && (analysis.clarifications.size() == 0 || analysis.clarifications[0] is map)
+        && isValidCommunicationsMap(analysis.communications);
+    }
+
+    function isValidMeetingRecord(data, userId, meetingId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'metadata',
+          'rawSource',
+          'codedSource',
+          'analysis',
+          'isSimulation',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'metadata',
+          'rawSource',
+          'codedSource',
+          'analysis',
+          'isSimulation',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == meetingId
+        && isValidId(data.id)
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidMeetingMetadata(data.metadata)
+        && isValidString(data.rawSource, 0, 150000)
+        && isValidString(data.codedSource, 0, 160000)
+        && isValidMeetingAnalysis(data.analysis)
+        && data.isSimulation is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidActionItemRecord(data, userId, taskId) {
+      return data.keys().hasAll([
+          'id',
+          'ownerId',
+          'meetingId',
+          'meetingTitle',
+          'task',
+          'pic',
+          'division',
+          'deadline',
+          'status',
+          'sourceRef',
+          'notes',
+          'isUserClarified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id',
+          'ownerId',
+          'meetingId',
+          'meetingTitle',
+          'task',
+          'pic',
+          'division',
+          'deadline',
+          'status',
+          'sourceRef',
+          'notes',
+          'isUserClarified',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.id == taskId
+        && isValidId(data.id)
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && isValidId(data.meetingId)
+        && isValidString(data.meetingTitle, 0, 300)
+        && isValidString(data.task, 1, 1000)
+        && isValidString(data.pic, 1, 200)
+        && isValidString(data.division, 0, 100)
+        && isValidString(data.deadline, 0, 100)
+        && data.status in ['Belum dimulai', 'Dalam proses', 'Selesai', 'Perlu konfirmasi']
+        && isValidString(data.sourceRef, 0, 100)
+        && isValidString(data.notes, 0, 2000)
+        && data.isUserClarified is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isVerifiedOwner(userId) && isValidId(userId);
+      allow list: if false;
+      allow create: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isVerifiedOwner(userId)
+        && isValidId(userId)
+        && isValidUserAccount(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
+      allow delete: if false;
+
+      match /private/{docId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && docId == 'profile';
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'profile'
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'profile'
+          && isValidUserPrivateProfile(incoming(), userId)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['email', 'updatedAt'])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if false;
+      }
+
+      match /preferences/{docId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && docId == 'settings';
+        allow list: if false;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'settings'
+          && isValidUserSettings(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && docId == 'settings'
+          && isValidUserSettings(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'theme',
+            'defaultDivision',
+            'defaultLocation',
+            'defaultCommFormat',
+            'defaultCommTone',
+            'updatedAt'
+          ])
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if false;
+      }
+
+      match /meetings/{meetingId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(meetingId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(meetingId)
+          && isValidMeetingRecord(incoming(), userId, meetingId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(meetingId)
+          && isValidMeetingRecord(incoming(), userId, meetingId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'metadata',
+              'rawSource',
+              'codedSource',
+              'analysis',
+              'isSimulation',
+              'updatedAt'
+            ])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['analysis', 'updatedAt'])
+          )
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(meetingId);
+      }
+
+      match /actionItems/{taskId} {
+        allow get: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(taskId);
+        allow list: if isVerifiedOwner(userId) && existing().ownerId == request.auth.uid;
+        allow create: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidActionItemRecord(incoming(), userId, taskId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && existsAfter(/databases/$(database)/documents/users/$(userId))
+          && existsAfter(/databases/$(database)/documents/users/$(userId)/meetings/$(incoming().meetingId));
+        allow update: if isVerifiedOwner(userId)
+          && isValidId(userId)
+          && isValidId(taskId)
+          && isValidActionItemRecord(incoming(), userId, taskId)
+          && incoming().id == existing().id
+          && incoming().ownerId == existing().ownerId
+          && incoming().meetingId == existing().meetingId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly([
+              'meetingTitle',
+              'task',
+              'pic',
+              'division',
+              'deadline',
+              'status',
+              'sourceRef',
+              'notes',
+              'isUserClarified',
+              'updatedAt'
+            ])
+          )
+          && exists(/databases/$(database)/documents/users/$(userId));
+        allow delete: if isVerifiedOwner(userId) && isValidId(userId) && isValidId(taskId);
+      }
+    }
+  }
+}

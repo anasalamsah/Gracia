@@ -1,0 +1,281 @@
+{
+  "entities": {
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Basic authenticated user workspace record without sensitive PII.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "displayName", "photoURL", "createdAt", "updatedAt"]
+    },
+    "UserPrivateProfile": {
+      "title": "UserPrivateProfile",
+      "description": "Isolated private user PII document accessible strictly by the account owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 254
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "createdAt", "updatedAt"]
+    },
+    "UserSettings": {
+      "title": "UserSettings",
+      "description": "Persisted user preferences for GRACIA theme and default meeting/communication settings.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["light", "dark"],
+          "maxLength": 16
+        },
+        "defaultDivision": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "defaultLocation": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "defaultCommFormat": {
+          "type": "string",
+          "enum": ["Email formal", "Pesan WhatsApp", "Memo internal"],
+          "maxLength": 40
+        },
+        "defaultCommTone": {
+          "type": "string",
+          "enum": ["Formal", "Profesional", "Semi formal", "Ringkas"],
+          "maxLength": 40
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ownerId",
+        "theme",
+        "defaultDivision",
+        "defaultLocation",
+        "defaultCommFormat",
+        "defaultCommTone",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MeetingRecord": {
+      "title": "MeetingRecord",
+      "description": "Saved meeting minutes, source notes, and structured AI analysis owned by a user.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "metadata": {
+          "type": "object",
+          "description": "Structured meeting metadata fields (title, date, time, location, division, leader, notetaker, participants, agenda)."
+        },
+        "rawSource": {
+          "type": "string",
+          "maxLength": 150000
+        },
+        "codedSource": {
+          "type": "string",
+          "maxLength": 160000
+        },
+        "analysis": {
+          "type": "object",
+          "description": "Structured GRACIA meeting analysis output including minutes, decisions, proposals, action items, clarifications, and communications."
+        },
+        "isSimulation": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "metadata",
+        "rawSource",
+        "codedSource",
+        "analysis",
+        "isSimulation",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ActionItemRecord": {
+      "title": "ActionItemRecord",
+      "description": "Follow-up task extracted from a meeting and tracked in the user's Action Tracker.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "meetingId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "meetingTitle": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "task": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1000
+        },
+        "pic": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "division": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "deadline": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Belum dimulai", "Dalam proses", "Selesai", "Perlu konfirmasi"],
+          "maxLength": 40
+        },
+        "sourceRef": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 2000
+        },
+        "isUserClarified": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "ownerId",
+        "meetingId",
+        "meetingTitle",
+        "task",
+        "pic",
+        "division",
+        "deadline",
+        "status",
+        "sourceRef",
+        "notes",
+        "isUserClarified",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Root user workspace document for authenticated Google users."
+    },
+    "/users/{userId}/private/{docId}": {
+      "schema": { "$ref": "#/entities/UserPrivateProfile" },
+      "description": "Private PII profile document (email) isolated strictly to the owner."
+    },
+    "/users/{userId}/preferences/{docId}": {
+      "schema": { "$ref": "#/entities/UserSettings" },
+      "description": "Persisted user application settings (theme, default division/location/communication style)."
+    },
+    "/users/{userId}/meetings/{meetingId}": {
+      "schema": { "$ref": "#/entities/MeetingRecord" },
+      "description": "Meeting minutes and structured AI analysis records owned by the user."
+    },
+    "/users/{userId}/actionItems/{taskId}": {
+      "schema": { "$ref": "#/entities/ActionItemRecord" },
+      "description": "Action tracker tasks linked to a parent meeting document owned by the user."
+    }
+  }
+}
